@@ -1,36 +1,222 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Mini RAG
 
-## Getting Started
+A small, production-minded Retrieval-Augmented Generation app. You paste or upload text, it is chunked and embedded into a hosted vector database, and questions are answered by an LLM. The answers carry inline citations (`[1]`, `[2]`) that map to the source snippets shown below them.
 
-First, run the development server:
+| | |
+|---|---|
+| **Live demo** | LIVE_URL |
+| **Repository** | REPO_URL |
+| **Resume** | RESUME_URL |
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+Built for the Predusk / ProcessVenue AI Intern assessment (Track B, "Mini RAG").
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Browser["Next.js frontend"]
+    UI["Paste / upload text<br/>Ask a question<br/>Answer + citations + timings"]
+  end
+
+  subgraph API["Next.js route handlers (Vercel Functions, Node.js)"]
+    ING["/api/ingest"]
+    QRY["/api/query"]
+  end
+
+  subgraph Pinecone["Pinecone (hosted)"]
+    EMB["Inference: llama-text-embed-v2<br/>1024-d"]
+    IDX[("Serverless index 'mini-rag'<br/>cosine, aws us-east-1<br/>namespace per session")]
+    RR["Inference: bge-reranker-v2-m3"]
+  end
+
+  LLM["Groq Cloud<br/>llama-3.3-70b-versatile"]
+
+  UI -- text --> ING
+  ING -- "1 chunk (800 tok, 120 overlap)" --> ING
+  ING -- "2 embed passages" --> EMB
+  ING -- "3 upsert vectors + metadata" --> IDX
+
+  UI -- question --> QRY
+  QRY -- "1 embed query" --> EMB
+  QRY -- "2 top-20 dense search" --> IDX
+  QRY -- "3 MMR (λ 0.7) → 8 diverse" --> QRY
+  QRY -- "4 rerank → top 4" --> RR
+  QRY -- "5 grounded prompt" --> LLM
+  QRY -- "answer, sources, timings, tokens, cost" --> UI
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+**Query flow:** question → query embedding → top-k=20 from Pinecone → MMR keeps 8 diverse candidates → cross-encoder reranker keeps the best 4 (with a minimum score) → LLM answers only from those numbered sources → citations are validated server-side, and each source is flagged *cited* or *not cited*.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+API keys stay on the server. The browser only talks to the app's own `/api/*` routes.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Providers used
 
-## Learn More
+| Stage | Provider | Model / setting | Why |
+|---|---|---|---|
+| Vector DB | Pinecone Serverless (free Starter) | index `mini-rag`, **dimension 1024**, metric **cosine**, `aws/us-east-1` | Hosted, free tier, has its own inference API |
+| Embeddings | Pinecone Inference | `llama-text-embed-v2` (1024-d, `input_type` passage/query) | Same key as the DB; accepts up to 2048 tokens per input |
+| Reranker | Pinecone Inference (hosted BGE) | `bge-reranker-v2-m3`, `top_n=4`, `truncate=END` | Hosted BGE reranker, allowed by the brief |
+| LLM | Groq Cloud | `llama-3.3-70b-versatile`, temperature 0.1, max 700 tokens | Free tier and very fast inference |
 
-To learn more about Next.js, take a look at the following resources:
+Only **two keys** are needed: `PINECONE_API_KEY` and `GROQ_API_KEY`.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Index / collection config
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+| Setting | Value |
+|---|---|
+| Index name | `mini-rag` (env `PINECONE_INDEX`). Created automatically on first use if it doesn't exist |
+| Type | Serverless, `aws` / `us-east-1` |
+| Dimension | **1024** |
+| Metric | cosine |
+| Namespace | one per browser session (`s-<random>`), so visitors never see each other's documents. The eval script uses a temporary `eval-<ts>` namespace and deletes it afterwards |
+| Vector ID | `<docId>#<position>`, e.g. `3f9a1c0be2d47a11#0003` |
+| `docId` | first 16 hex chars of `sha256(title + "\n" + text)` |
 
-## Deploy on Vercel
+**Metadata stored on every vector** (used for citations):
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+| Field | Example | Purpose |
+|---|---|---|
+| `text` | the chunk text | shown as the source snippet and sent to the reranker/LLM |
+| `title` | `Helio Orchard company profile` | document title |
+| `source` | `pasted-text` / filename | where the text came from |
+| `section` | `Warranty and Support` | nearest markdown heading |
+| `position` | `2` | chunk index inside the document |
+| `doc_id` | `3f9a1c0be2d47a11` | groups the chunks of one document |
+| `tokens` | `154` | chunk length |
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+**Upsert strategy:**
+1. IDs are deterministic (content hash + position), so indexing the same document twice is **idempotent**: it overwrites the same records.
+2. Before upserting, any existing vectors with the prefix `<docId>#` are listed and deleted, so stale chunks never stay behind.
+3. Embeddings are requested in batches of 96 (Pinecone Inference limit), and vectors are upserted in batches of 100.
+4. "Clear all" in the UI deletes the session's whole namespace.
+
+## Chunking
+
+Implemented in [`src/lib/chunker.ts`](src/lib/chunker.ts) and unit-tested in [`tests/chunker.test.ts`](tests/chunker.test.ts).
+
+| Parameter | Value |
+|---|---|
+| Chunk size | **800 tokens** max (`CHUNK_TOKENS`) |
+| Overlap | **120 tokens ≈ 15 %** (`CHUNK_OVERLAP_TOKENS`) |
+| Tokenizer | `cl100k_base` via `js-tiktoken` (a close proxy for the embedding model's tokenizer) |
+
+How it works:
+1. **Section-aware:** the text is split on markdown headings (`#`…`######`). A chunk never crosses a section boundary, so each chunk has exactly one `section` label for the citation.
+2. **Sentence packing:** whole sentences are packed together until the next one would exceed 800 tokens. A sentence longer than the budget is hard-split on token boundaries.
+3. **Overlap:** each new chunk starts with the trailing sentences (≥ 120 tokens) of the previous chunk, so a fact that straddles a boundary is fully present in at least one chunk.
+4. The embedded text is prefixed with `title | section`, which gives the vector document-level context.
+
+I chose 800 tokens, the low end of the suggested 800–1,200 range, because the reranker (`bge-reranker-v2-m3`) scores *query + passage* pairs within a ~1,024-token window. Larger chunks would be cut off before reranking.
+
+## Retriever + reranker settings
+
+| Step | Setting |
+|---|---|
+| Dense retrieval | `topK = 20` candidates, values included (needed for MMR) |
+| MMR | `λ = 0.7`, keeps `8`. Score = `λ·cos(q,d) − (1−λ)·max cos(d, selected)` ([`src/lib/mmr.ts`](src/lib/mmr.ts)) |
+| Rerank | `bge-reranker-v2-m3`, `top_n = 4` |
+| Relevance floor | sources with a rerank score `< 0.02` are dropped. If none are left, the app returns a "no answer" message **without calling the LLM** |
+
+## Answering and no-answer handling
+
+- The system prompt tells the LLM to use only the numbered sources, to cite every factual sentence as `[n]`, and to reply `NO_ANSWER` if the sources don't contain the answer.
+- The server removes any citation number that doesn't exist and flags each source as cited or not cited.
+- There are three graceful no-answer paths, each with a `reason`:
+  - `empty_index`: nothing has been indexed yet
+  - `low_relevance`: the reranker found nothing relevant, so no LLM call is made
+  - `llm_no_answer`: the model abstained
+
+## Frontend
+
+- Paste area, a **.txt / .md upload**, and a **"Load sample"** button (loads the eval document).
+- Query box with one-click sample questions.
+- Answer panel with clickable citation badges that scroll to and highlight the matching source card. Each source card shows title, section, chunk number, rerank score and cosine score.
+- **Timing:** browser round trip, server total, and a per-stage breakdown (`embed · retrieve · mmr · rerank · llm`).
+- **Tokens / cost:** query embed tokens, rerank units, LLM prompt/completion tokens, and an estimated USD cost based on list prices (see `config.pricing`). Ingest shows chunk count, embed tokens, time and cost.
+
+## Evaluation (gold set)
+
+[`eval/gold.json`](eval/gold.json) has **5 answerable Q/A pairs plus 1 unanswerable question** about [`eval/sample-doc.md`](eval/sample-doc.md). The sample document describes a *fictional* company, so the model can't answer from its training data.
+
+`npm run eval` indexes the document into a temporary namespace, runs every question through the same pipeline as the API, and then deletes the namespace. It measures:
+
+- **Retrieval recall@4**: is the gold section among the 4 reranked sources?
+- **Citation precision**: what share of the cited sources come from the gold section?
+- **Answer success**: does the answer contain all expected key facts and at least one citation? For the unanswerable question, success means the app abstained.
+
+EVAL_RESULTS
+
+## Quick start
+
+```bash
+git clone REPO_URL mini-rag && cd mini-rag
+npm install
+cp .env.example .env.local     # add PINECONE_API_KEY and GROQ_API_KEY
+npm run dev                    # http://localhost:3000
+```
+
+The Pinecone index is created automatically on the first ingest. Other commands:
+
+```bash
+npm test          # unit tests (chunker, MMR)
+npm run eval      # gold-set evaluation (uses real APIs)
+npm run lint && npx tsc --noEmit
+docker build -t mini-rag . && docker run -p 3000:3000 --env-file .env.local mini-rag
+```
+
+**Deploy (Vercel):** import the repo, add `PINECONE_API_KEY` and `GROQ_API_KEY` as environment variables, and deploy. No other configuration is needed.
+
+## API
+
+| Route | Body | Returns |
+|---|---|---|
+| `POST /api/ingest` | `{ namespace, title, source?, text }` | `{ docId, chunks, avgChunkTokens, usage, timings }` |
+| `POST /api/query` | `{ namespace, question }` | `{ answer, noAnswer, reason, sources[], retrieved, usage, timings }` |
+| `POST /api/reset` | `{ namespace }` | `{ ok }` |
+| `GET /api/health` | none | current pipeline settings (no secrets) |
+
+Inputs are validated with zod. Upstream errors are mapped to safe messages: 429 → "rate limit, try again", and other failures → 502. Every request writes one structured JSON log line with stage timings and token usage.
+
+## Project layout
+
+```
+src/lib/config.ts     all tunables (env-overridable) + price table
+src/lib/chunker.ts    section-aware sentence-packing chunker
+src/lib/pinecone.ts   REST client: index bootstrap, embed, rerank, upsert, query, delete
+src/lib/mmr.ts        maximal marginal relevance
+src/lib/llm.ts        Groq chat completions
+src/lib/rag.ts        ingest() and answer() pipelines
+src/app/api/*         route handlers
+src/app/page.tsx      UI
+scripts/eval.ts       gold-set evaluation
+tests/                node:test unit tests
+```
+
+## Remarks (limits, trade-offs, next steps)
+
+**Provider limits and trade-offs**
+- **Free tiers:** Groq and Pinecone Starter have rate limits. On a 429 the app retries once and then shows "rate limit reached, try again in a minute". The Pinecone Starter plan also caps storage and the number of indexes, which is fine for a demo.
+- **Single hosted provider for embed + rerank + DB:** using Pinecone for all three keeps the setup to two API keys and cuts network hops. The downside is vendor coupling. Every model name is an env var, and the clients are small fetch wrappers, so swapping in Cohere/Jina/Voyage only touches one file.
+- **Plain REST instead of the Pinecone SDK / LangChain:** this makes every request explicit and easy to debug, and avoids SDK version churn. It means a few more lines of code.
+- **Tokenizer proxy:** chunk sizes are counted with `cl100k_base`, not the embedding model's own tokenizer, so they are approximate (within a few percent). `truncate: END` is set as a safety net.
+- **MMR runs in the app:** Pinecone has no server-side MMR, so the top-20 vectors are fetched with their values (about 80 KB) and MMR runs in memory. That is cheap at this scale.
+- **Cost numbers are estimates** based on list prices. The free tiers actually cost $0.
+- **Session isolation uses a random namespace in `localStorage`.** There is no authentication; anyone with the namespace ID could query it. Fine for a demo, not for private data.
+- **Upload supports `.txt` / `.md` only.** PDF/DOCX parsing was left out to keep the scope small.
+- **No streaming:** the answer is returned in one response so exact token usage is available. Groq is fast enough (~1 s) that this hardly matters.
+- **Small eval set:** 6 questions on one document is a smoke test, not a benchmark.
+
+**What I'd do next**
+- Hybrid search (BM25/sparse + dense) for keyword-heavy queries like IDs and model numbers.
+- Stream answers (SSE) and show sources as soon as retrieval finishes.
+- PDF/DOCX ingestion with page-level citations.
+- A larger eval set scored with Ragas (faithfulness, context precision/recall), run in CI with a regression gate.
+- Auth (JWT/OAuth) plus per-user namespaces, Redis rate limiting, and OpenTelemetry traces per pipeline stage.
+- A semantic cache for repeated questions.
+
+## Credits
+
+- Scaffolded with `create-next-app` (Next.js, Tailwind CSS). All RAG code in `src/lib` was written for this project.
+- The sample document in `eval/` is fictional and was written for this evaluation.

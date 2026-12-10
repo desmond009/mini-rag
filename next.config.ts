@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  output: "standalone", // used by the Dockerfile
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {

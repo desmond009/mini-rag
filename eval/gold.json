@@ -1,0 +1,33 @@
+[
+  {
+    "question": "How many valves can the HD-40 control and what powers it?",
+    "expected": ["12", "40-watt", "solar"],
+    "goldSection": "Product: HD-40 Controller"
+  },
+  {
+    "question": "Is lightning damage covered by the warranty?",
+    "expected": ["HL-2", "arrester"],
+    "goldSection": "Warranty and Support"
+  },
+  {
+    "question": "How long are raw sensor readings kept, and how fast is a deletion request completed?",
+    "expected": ["24 months", "14 days"],
+    "goldSection": "Data and Privacy"
+  },
+  {
+    "question": "By how much did the pilot reduce water usage, and what was the main problem found?",
+    "expected": ["38", "rodent"],
+    "goldSection": "Pilot Results"
+  },
+  {
+    "question": "Who is the CTO and what did she do before?",
+    "expected": ["Priya Nair", "embedded"],
+    "goldSection": "Leadership"
+  },
+  {
+    "question": "What is the company's stock ticker on the NSE?",
+    "expected": [],
+    "goldSection": null,
+    "expectNoAnswer": true
+  }
+]
