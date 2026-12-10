@@ -4,8 +4,8 @@ A small, production-minded Retrieval-Augmented Generation app. You paste or uplo
 
 | | |
 |---|---|
-| **Live demo** | LIVE_URL |
-| **Repository** | REPO_URL |
+| **Live demo** | https://mini-rag-desmond009s-projects.vercel.app |
+| **Repository** | https://github.com/desmond009/mini-rag |
 | **Resume** | RESUME_URL |
 
 Built for the Predusk / ProcessVenue AI Intern assessment (Track B, "Mini RAG").
@@ -169,7 +169,7 @@ I chose 800 tokens, the low end of the suggested 800–1,200 range, because the 
 ## Quick start
 
 ```bash
-git clone REPO_URL mini-rag && cd mini-rag
+git clone https://github.com/desmond009/mini-rag mini-rag && cd mini-rag
 npm install
 cp .env.example .env.local     # add PINECONE_API_KEY and GROQ_API_KEY
 npm run dev                    # http://localhost:3000
