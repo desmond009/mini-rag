@@ -180,7 +180,7 @@ The Pinecone index is created automatically on the first ingest. Other commands:
 ```bash
 npm test          # unit tests (chunker, MMR)
 npm run eval      # gold-set evaluation (uses real APIs)
-npm run lint && npx tsc --noEmit
+npm run lint && npx next typegen && npx tsc --noEmit
 docker build -t mini-rag . && docker run -p 3000:3000 --env-file .env.local mini-rag
 ```
 
