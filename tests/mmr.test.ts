@@ -17,3 +17,8 @@ test("mmr prefers a diverse second pick over a near-duplicate", () => {
   assert.deepEqual(mmr(q, cands, 2, 0.5), [0, 2]);
   assert.deepEqual(mmr(q, cands, 2, 1), [0, 1]); // λ=1 is pure relevance
 });
+
+test("normalizeModelText converts look-alike citation brackets and hyphens", async () => {
+  const { normalizeModelText } = await import("../src/lib/rag");
+  assert.equal(normalizeModelText("HD‑40 uses 40‑watt panels【1】 and ［2］"), "HD-40 uses 40-watt panels[1] and [2]");
+});

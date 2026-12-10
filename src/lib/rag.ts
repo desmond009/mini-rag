@@ -77,9 +77,21 @@ export interface Source {
   cited: boolean;
 }
 
+/**
+ * Some models emit look-alike characters: 【1】 or ［1］ instead of [1], and non-breaking
+ * hyphens/spaces. Normalize them so citations parse and the text is searchable.
+ */
+export function normalizeModelText(t: string): string {
+  return t
+    .replace(/[【［]\s*(\d+)\s*[】］]/g, "[$1]")
+    .replace(/[\u2010\u2011\u2012]/g, "-")
+    .replace(/[\u00a0\u202f\u2009]/g, " ")
+    .trim();
+}
+
 const SYSTEM_PROMPT = `You answer questions using ONLY the numbered sources provided.
 Rules:
-- Every factual sentence must end with one or more inline citations like [1] or [2][3] that point to the sources supporting it.
+- Every factual sentence must end with one or more inline citations using plain ASCII square brackets like [1] or [2][3] that point to the sources supporting it.
 - Do not use outside knowledge. Do not invent citations or numbers that are not in the sources.
 - If the sources do not contain the answer, reply with exactly: NO_ANSWER
 - If the sources only partly answer the question, answer what you can and say clearly what is missing.
@@ -154,9 +166,10 @@ export async function answer(namespace: string, question: string) {
     (llm.promptTokens / 1e6) * pricing.llmInPerMTokens +
     (llm.completionTokens / 1e6) * pricing.llmOutPerMTokens;
 
-  const noAnswer = !llm.text || /^NO_ANSWER\.?$/i.test(llm.text.trim());
+  const raw = normalizeModelText(llm.text);
+  const noAnswer = !raw || /^NO_ANSWER\.?$/i.test(raw.trim());
   // Strip citations that point at sources that don't exist, then mark which sources were used.
-  const text = noAnswer ? NO_ANSWER : llm.text.replace(/\[(\d+)\]/g, (m, d) => (Number(d) >= 1 && Number(d) <= sources.length ? m : ""));
+  const text = noAnswer ? NO_ANSWER : raw.replace(/\[(\d+)\]/g, (m, d) => (Number(d) >= 1 && Number(d) <= sources.length ? m : ""));
   for (const match of text.matchAll(/\[(\d+)\]/g)) sources[Number(match[1]) - 1].cited = true;
 
   const timings = sw.done();

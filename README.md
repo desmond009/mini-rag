@@ -31,7 +31,7 @@ flowchart LR
     RR["Inference: bge-reranker-v2-m3"]
   end
 
-  LLM["Groq Cloud<br/>llama-3.3-70b-versatile"]
+  LLM["Groq Cloud<br/>openai/gpt-oss-120b"]
 
   UI -- text --> ING
   ING -- "1 chunk (800 tok, 120 overlap)" --> ING
@@ -58,7 +58,7 @@ API keys stay on the server. The browser only talks to the app's own `/api/*` ro
 | Vector DB | Pinecone Serverless (free Starter) | index `mini-rag`, **dimension 1024**, metric **cosine**, `aws/us-east-1` | Hosted, free tier, has its own inference API |
 | Embeddings | Pinecone Inference | `llama-text-embed-v2` (1024-d, `input_type` passage/query) | Same key as the DB; accepts up to 2048 tokens per input |
 | Reranker | Pinecone Inference (hosted BGE) | `bge-reranker-v2-m3`, `top_n=4`, `truncate=END` | Hosted BGE reranker, allowed by the brief |
-| LLM | Groq Cloud | `llama-3.3-70b-versatile`, temperature 0.1, max 700 tokens | Free tier and very fast inference |
+| LLM | Groq Cloud | `openai/gpt-oss-120b`, temperature 0.1, reasoning effort low, max 1500 tokens | Free tier, very fast; strongest model on Groq's current list (Llama 3.3 70B was retired) |
 
 Only **two keys** are needed: `PINECONE_API_KEY` and `GROQ_API_KEY`.
 
@@ -146,7 +146,25 @@ I chose 800 tokens, the low end of the suggested 800–1,200 range, because the 
 - **Citation precision**: what share of the cited sources come from the gold section?
 - **Answer success**: does the answer contain all expected key facts and at least one citation? For the unanswerable question, success means the app abstained.
 
-EVAL_RESULTS
+**Latest run** (`eval/results.json`, 2026-12-10, default settings):
+
+| Metric | Result |
+|---|---|
+| Answer success rate | **6 / 6** (5 answered with all key facts and citations, plus 1 correct abstention) |
+| Retrieval recall@4 (gold section in reranked sources) | **5 / 5** |
+| Citation precision (cited sources from the gold section) | **1.00** |
+| Median end-to-end latency (server) | ~2.7 s |
+
+| # | Question | Expected key facts | Result |
+|---|---|---|---|
+| 1 | How many valves can the HD-40 control and what powers it? | 12, 40-watt, solar | ✅ |
+| 2 | Is lightning damage covered by the warranty? | HL-2 arrester | ✅ |
+| 3 | How long are raw sensor readings kept, and how fast is a deletion request completed? | 24 months, 14 days | ✅ |
+| 4 | By how much did the pilot reduce water usage, and what was the main problem found? | 38 %, rodents | ✅ |
+| 5 | Who is the CTO and what did she do before? | Priya Nair, embedded systems | ✅ |
+| 6 | What is the company's stock ticker on the NSE? *(not in the document)* | abstain | ✅ "couldn't find an answer" |
+
+**Note on precision and recall:** the gold set is small and the sample document has well-separated sections, so these numbers are a *smoke test* that the whole pipeline works end to end, not a benchmark. The first run scored 2/6 even though the answers were right: `gpt-oss-120b` sometimes writes citations as `【1】` and uses non-breaking hyphens (`HD‑40`). The citation parser now normalizes these (`normalizeModelText`, which is unit-tested), and the score went to 6/6. Harder cases I would add next: multi-document questions, questions whose answer spans two chunks, paraphrased questions, and near-miss distractor documents.
 
 ## Quick start
 
@@ -205,7 +223,8 @@ tests/                node:test unit tests
 - **Cost numbers are estimates** based on list prices. The free tiers actually cost $0.
 - **Session isolation uses a random namespace in `localStorage`.** There is no authentication; anyone with the namespace ID could query it. Fine for a demo, not for private data.
 - **Upload supports `.txt` / `.md` only.** PDF/DOCX parsing was left out to keep the scope small.
-- **No streaming:** the answer is returned in one response so exact token usage is available. Groq is fast enough (~1 s) that this hardly matters.
+- **No streaming:** the answer is returned in one response so exact token usage is available. The whole pipeline takes about 2–3 s, so this hardly matters for a demo.
+- **LLM model change:** I first targeted `llama-3.3-70b-versatile`, but it is no longer available on Groq, so the app uses `openai/gpt-oss-120b` with `reasoning_effort: low`. Its hidden reasoning tokens count toward the prompt/completion token numbers. The model is an env var (`LLM_MODEL`).
 - **Small eval set:** 6 questions on one document is a smoke test, not a benchmark.
 
 **What I'd do next**

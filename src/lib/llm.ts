@@ -16,6 +16,8 @@ export async function chat(system: string, user: string) {
       model: config.llm.model,
       temperature: 0.1,
       max_tokens: config.llm.maxTokens,
+      // gpt-oss is a reasoning model: keep reasoning short for latency and hide it from the output
+      ...(config.llm.model.startsWith("openai/gpt-oss") ? { reasoning_effort: config.llm.reasoningEffort, include_reasoning: false } : {}),
       messages: [
         { role: "system", content: system },
         { role: "user", content: user },

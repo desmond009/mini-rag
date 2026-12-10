@@ -1,0 +1,70 @@
+{
+  "summary": {
+    "date": "2026-12-10",
+    "questions": 6,
+    "answerSuccessRate": "6/6",
+    "retrievalRecallAtK": "5/5",
+    "citationPrecision": 1,
+    "medianLatencyMs": 2737
+  },
+  "rows": [
+    {
+      "question": "How many valves can the HD-40 control and what powers it?",
+      "ok": true,
+      "hit": true,
+      "cited": [
+        "Product: HD-40 Controller"
+      ],
+      "ms": 3915,
+      "answer": "The HD-40 can control up to 12 irrigation valves from a single unit and is powered by a 40-watt solar panel together with an internal 12 V lithium-iron-phosphate battery[1]."
+    },
+    {
+      "question": "Is lightning damage covered by the warranty?",
+      "ok": true,
+      "hit": true,
+      "cited": [
+        "Warranty and Support"
+      ],
+      "ms": 2545,
+      "answer": "Lightning damage is not covered by the standard warranty; it is only covered if the farmer has installed the optional HL-2 lightning arrester sold by Helio Orchard[1]."
+    },
+    {
+      "question": "How long are raw sensor readings kept, and how fast is a deletion request completed?",
+      "ok": true,
+      "hit": true,
+      "cited": [
+        "Data and Privacy"
+      ],
+      "ms": 2737,
+      "answer": "Raw sensor readings are retained for 24 months, after which only monthly averages are kept. A farmer’s request for full deletion is completed within 14 days[1]."
+    },
+    {
+      "question": "By how much did the pilot reduce water usage, and what was the main problem found?",
+      "ok": true,
+      "hit": true,
+      "cited": [
+        "Pilot Results"
+      ],
+      "ms": 2300,
+      "answer": "The pilot cut water use by about 38 percent on average, and the biggest issue was rodents chewing through the probe cables, affecting roughly 7 percent of installations[1]."
+    },
+    {
+      "question": "Who is the CTO and what did she do before?",
+      "ok": true,
+      "hit": true,
+      "cited": [
+        "Leadership"
+      ],
+      "ms": 2233,
+      "answer": "The CTO is **Priya Nair**, who previously led embedded-systems work at an electric-scooter start-up[1]."
+    },
+    {
+      "question": "What is the company's stock ticker on the NSE?",
+      "ok": true,
+      "hit": null,
+      "cited": [],
+      "ms": 3578,
+      "answer": "I couldn't find an answer to that in the provided documents."
+    }
+  ]
+}

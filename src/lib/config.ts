@@ -34,8 +34,9 @@ export const config = {
   llm: {
     apiKey: process.env.GROQ_API_KEY ?? "",
     baseUrl: process.env.GROQ_BASE_URL ?? "https://api.groq.com/openai/v1",
-    model: process.env.LLM_MODEL ?? "llama-3.3-70b-versatile",
-    maxTokens: num(process.env.LLM_MAX_TOKENS, 700),
+    model: process.env.LLM_MODEL ?? "openai/gpt-oss-120b",
+    maxTokens: num(process.env.LLM_MAX_TOKENS, 1500), // includes hidden reasoning tokens
+    reasoningEffort: process.env.LLM_REASONING_EFFORT ?? "low",
   },
   limits: {
     maxIngestChars: num(process.env.MAX_INGEST_CHARS, 300_000),

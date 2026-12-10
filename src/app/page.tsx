@@ -268,7 +268,14 @@ export default function Home() {
                 <div className="whitespace-pre-wrap">
                   {result.answer.split(/(\[\d+\])/g).map((part, i) => {
                     const m = part.match(/^\[(\d+)\]$/);
-                    if (!m) return <span key={i}>{part}</span>;
+                    if (!m)
+                      return (
+                        <span key={i}>
+                          {part.split(/(\*\*[^*]+\*\*)/g).map((seg, j) =>
+                            /^\*\*[^*]+\*\*$/.test(seg) ? <strong key={j}>{seg.slice(2, -2)}</strong> : seg,
+                          )}
+                        </span>
+                      );
                     const n = Number(m[1]);
                     return (
                       <button key={i} className="cite" onClick={() => focusSource(n)} title={`Show source ${n}`}>
@@ -317,8 +324,8 @@ export default function Home() {
       </div>
 
       <footer className="text-xs text-muted">
-        Pinecone serverless (llama-text-embed-v2, 1024-d) → top-20 → MMR (λ=0.7, 8) → bge-reranker-v2-m3 (top 4) → Groq Llama
-        3.3 70B. Your documents are isolated in a per-browser namespace.
+        Pinecone serverless (llama-text-embed-v2, 1024-d) → top-20 → MMR (λ=0.7, 8) → bge-reranker-v2-m3 (top 4) → Groq
+        gpt-oss-120b. Your documents are isolated in a per-browser namespace.
       </footer>
     </div>
   );
