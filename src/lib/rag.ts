@@ -123,11 +123,21 @@ export async function answer(namespace: string, question: string) {
   sw.lap("mmr");
 
   // 4. Rerank with a cross-encoder
-  const { results, units } = await rerank(question, picked.map((m) => m.metadata.text), rr.topN);
+  // The reranker sees the same heading context the embedding saw. Without it, tables of
+  // identifiers (e.g. a list of collection names) score near zero even when correct.
+  const { results, units } = await rerank(
+    question,
+    picked.map((m) => `${m.metadata.title} › ${m.metadata.section}\n${m.metadata.text}`),
+    rr.topN,
+  );
   sw.lap("rerank");
   base.usage.rerankUnits = units;
 
-  const relevant = results.filter((r) => r.score >= rr.minScore);
+  // Abstain (without calling the LLM) only when even the best passage is below the floor.
+  // Otherwise keep the passages above the floor, and always at least the top 2: absolute
+  // reranker scores are poorly calibrated across content types, and the LLM can still abstain.
+  const best = results[0]?.score ?? 0;
+  const relevant = best < rr.minScore ? [] : results.filter((r, i) => i < 2 || r.score >= rr.minScore);
   const sources: Source[] = relevant.map((r, i) => {
     const m = picked[r.index];
     return {

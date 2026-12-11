@@ -118,7 +118,8 @@ I chose 800 tokens, the low end of the suggested 800–1,200 range, because the 
 | Dense retrieval | `topK = 20` candidates, values included (needed for MMR) |
 | MMR | `λ = 0.7`, keeps `8`. Score = `λ·cos(q,d) − (1−λ)·max cos(d, selected)` ([`src/lib/mmr.ts`](src/lib/mmr.ts)) |
 | Rerank | `bge-reranker-v2-m3`, `top_n = 4` |
-| Relevance floor | sources with a rerank score `< 0.02` are dropped. If none are left, the app returns a "no answer" message **without calling the LLM** |
+| Rerank input | `title › section path` + chunk text, the same context the embedding saw |
+| Relevance floor | if the **best** rerank score is `< 0.02`, the app returns a "no answer" message **without calling the LLM**. Otherwise it keeps every passage ≥ 0.02, and always at least the top 2 |
 
 ## Answering and no-answer handling
 
@@ -227,6 +228,7 @@ tests/                node:test unit tests
 - **No streaming:** the answer is returned in one response so exact token usage is available. The whole pipeline takes about 2–3 s, so this hardly matters for a demo.
 - **LLM model change:** I first targeted `llama-3.3-70b-versatile`, but it is no longer available on Groq, so the app uses `openai/gpt-oss-120b` with `reasoning_effort: low`. Its hidden reasoning tokens count toward the prompt/completion token numbers. The model is an env var (`LLM_MODEL`).
 - **Small eval set:** 6 questions on one document is a smoke test, not a benchmark.
+- **Reranker calibration (found on a real README):** for "Which Firestore collections belong to the Play domain?", dense retrieval ranked the right table **#1**, but the reranker gave it **0.014**, under the 0.02 per-source floor, so the app wrongly said "couldn't find". The reranker had seen only the bare table of backtick-quoted names, while the embedding had also seen the heading. The fix has two parts: (1) the reranker now gets `title › section` + text, which raised the score to **0.537**; (2) the floor now gates only on the *best* score, and the top 2 passages are always kept, because absolute cross-encoder scores aren't comparable across prose and tables.
 - **Bug found by testing on a real document:** my first chunker split sentences on every `.`, which turned `₹0.045` into `₹0. 045`, and it flattened markdown tables into one line. The sample eval document is plain prose, so the gold set passed anyway. A real, table-heavy pricing report exposed both bugs. Both are now fixed and covered by unit tests (`tests/chunker.test.ts`). The lesson is that the gold set needs a table- and number-heavy document, which is the first thing I'd add.
 
 **What I'd do next**

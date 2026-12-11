@@ -5,7 +5,7 @@
     "answerSuccessRate": "6/6",
     "retrievalRecallAtK": "5/5",
     "citationPrecision": 1,
-    "medianLatencyMs": 2282
+    "medianLatencyMs": 3022
   },
   "rows": [
     {
@@ -15,7 +15,7 @@
       "cited": [
         "Product: HD-40 Controller"
       ],
-      "ms": 4881,
+      "ms": 4882,
       "answer": "The HD-40 can control up to 12 irrigation valves from a single unit and is powered by a 40-watt solar panel together with an internal 12 V lithium-iron-phosphate battery[1]."
     },
     {
@@ -25,8 +25,8 @@
       "cited": [
         "Warranty and Support"
       ],
-      "ms": 2282,
-      "answer": "Lightning damage is not covered by the warranty unless the farmer has installed the optional HL-2 lightning arrester sold by Helio Orchard[1]."
+      "ms": 2370,
+      "answer": "Lightning damage is not covered by the standard warranty; it is only covered if the farmer has installed the optional HL-2 lightning arrester sold by Helio Orchard[1]."
     },
     {
       "question": "How long are raw sensor readings kept, and how fast is a deletion request completed?",
@@ -35,8 +35,8 @@
       "cited": [
         "Data and Privacy"
       ],
-      "ms": 2050,
-      "answer": "Raw sensor readings are retained for 24 months, after which only monthly averages are kept. A farmer’s request for full deletion is completed within 14 days[1]."
+      "ms": 2221,
+      "answer": "Raw sensor readings are retained for 24 months, after which only monthly averages are kept. A farmer’s request for full deletion of their data is completed within 14 days[1]."
     },
     {
       "question": "By how much did the pilot reduce water usage, and what was the main problem found?",
@@ -45,8 +45,8 @@
       "cited": [
         "Pilot Results"
       ],
-      "ms": 2313,
-      "answer": "The pilot cut water use by about 38 percent on average [1]. The biggest issue encountered was rodents chewing through the probe cables, affecting roughly 7 percent of installations [1]."
+      "ms": 3022,
+      "answer": "The pilot cut water use by about 38 percent on average, and the biggest issue encountered was rodents chewing through the probe cables [1]."
     },
     {
       "question": "Who is the CTO and what did she do before?",
@@ -55,15 +55,15 @@
       "cited": [
         "Leadership"
       ],
-      "ms": 2089,
-      "answer": "The CTO is **Priya Nair**, who previously led embedded-systems work at an electric-scooter start-up[1]."
+      "ms": 4641,
+      "answer": "The CTO is Priya Nair, who previously led embedded-systems work at an electric-scooter start-up[1]."
     },
     {
       "question": "What is the company's stock ticker on the NSE?",
       "ok": true,
       "hit": null,
       "cited": [],
-      "ms": 1490,
+      "ms": 2283,
       "answer": "I couldn't find an answer to that in the provided documents."
     }
   ]
