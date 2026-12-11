@@ -12,6 +12,6 @@ export async function GET() {
     chunking: config.chunking,
     retrieval: config.retrieval,
     rerank: { model: config.rerank.model, topN: config.rerank.topN, minScore: config.rerank.minScore },
-    llm: { provider: "groq", model: config.llm.model },
+    llm: { provider: "groq", model: config.llm.model, fallbackModel: config.llm.fallbackModel },
   });
 }

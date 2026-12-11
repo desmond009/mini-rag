@@ -21,4 +21,5 @@ test("mmr prefers a diverse second pick over a near-duplicate", () => {
 test("normalizeModelText converts look-alike citation brackets and hyphens", async () => {
   const { normalizeModelText } = await import("../src/lib/rag");
   assert.equal(normalizeModelText("HD‑40 uses 40‑watt panels【1】 and ［2］"), "HD-40 uses 40-watt panels[1] and [2]");
+  assert.equal(normalizeModelText("costs ₹0.045【1†L1-L2】【4†L2-L5】."), "costs ₹0.045[1][4].");
 });

@@ -103,10 +103,11 @@ Implemented in [`src/lib/chunker.ts`](src/lib/chunker.ts) and unit-tested in [`t
 | Tokenizer | `cl100k_base` via `js-tiktoken` (a close proxy for the embedding model's tokenizer) |
 
 How it works:
-1. **Section-aware:** the text is split on markdown headings (`#`…`######`). A chunk never crosses a section boundary, so each chunk has exactly one `section` label for the citation.
-2. **Sentence packing:** whole sentences are packed together until the next one would exceed 800 tokens. A sentence longer than the budget is hard-split on token boundaries.
-3. **Overlap:** each new chunk starts with the trailing sentences (≥ 120 tokens) of the previous chunk, so a fact that straddles a boundary is fully present in at least one chunk.
-4. The embedded text is prefixed with `title | section`, which gives the vector document-level context.
+1. **Section-aware:** the text is split on markdown headings (`#`…`######`, ignoring headings inside code fences). A chunk never crosses a section boundary. The `section` label is the **heading path**, e.g. `3. Itemized Per-Message Cost Card › Exact Cost Paid…`, so a parent heading isn't lost when a sub-heading follows it right away.
+2. **Structure-preserving units:** prose paragraphs are split into sentences. A sentence ends at `.`/`!`/`?` followed by whitespace, so decimals and versions like `₹0.045` or `Gemini 3.5` are never split. List items are one unit each. **Markdown tables** are kept as row groups that **repeat the header row**, so a table chunk still makes sense on its own. Line breaks are preserved, so the LLM and the UI see real lists and tables.
+3. **Packing:** whole units are packed together until the next one would exceed 800 tokens. A unit longer than the budget is hard-split on token boundaries.
+4. **Overlap:** each new chunk starts with the trailing units (≥ 120 tokens) of the previous chunk, so a fact that straddles a boundary is fully present in at least one chunk.
+5. The embedded text is prefixed with `title | section`, which gives the vector document-level context.
 
 I chose 800 tokens, the low end of the suggested 800–1,200 range, because the reranker (`bge-reranker-v2-m3`) scores *query + passage* pairs within a ~1,024-token window. Larger chunks would be cut off before reranking.
 
@@ -146,14 +147,14 @@ I chose 800 tokens, the low end of the suggested 800–1,200 range, because the 
 - **Citation precision**: what share of the cited sources come from the gold section?
 - **Answer success**: does the answer contain all expected key facts and at least one citation? For the unanswerable question, success means the app abstained.
 
-**Latest run** (`eval/results.json`, 2026-12-10, default settings):
+**Latest run** (`eval/results.json`, 2026-12-11, default settings):
 
 | Metric | Result |
 |---|---|
 | Answer success rate | **6 / 6** (5 answered with all key facts and citations, plus 1 correct abstention) |
 | Retrieval recall@4 (gold section in reranked sources) | **5 / 5** |
 | Citation precision (cited sources from the gold section) | **1.00** |
-| Median end-to-end latency (server) | ~2.7 s |
+| Median end-to-end latency (server) | ~2.3 s |
 
 | # | Question | Expected key facts | Result |
 |---|---|---|---|
@@ -215,7 +216,7 @@ tests/                node:test unit tests
 ## Remarks (limits, trade-offs, next steps)
 
 **Provider limits and trade-offs**
-- **Free tiers:** Groq and Pinecone Starter have rate limits. On a 429 the app retries once and then shows "rate limit reached, try again in a minute". The Pinecone Starter plan also caps storage and the number of indexes, which is fine for a demo.
+- **Free tiers:** Groq's free tier allows only 8,000 tokens per minute for `gpt-oss-120b`, which is about 3–4 questions a minute. On a 429 the app waits for the provider's `Retry-After` time (up to 8 s) and retries once. If the LLM is still rate-limited, it falls back to `openai/gpt-oss-20b`, which has its own quota (`LLM_FALLBACK_MODEL`). Only then does it show "rate limit reached, try again in a minute". The model that answered is shown under every answer. The Pinecone Starter plan also caps storage and the number of indexes, which is fine for a demo.
 - **Single hosted provider for embed + rerank + DB:** using Pinecone for all three keeps the setup to two API keys and cuts network hops. The downside is vendor coupling. Every model name is an env var, and the clients are small fetch wrappers, so swapping in Cohere/Jina/Voyage only touches one file.
 - **Plain REST instead of the Pinecone SDK / LangChain:** this makes every request explicit and easy to debug, and avoids SDK version churn. It means a few more lines of code.
 - **Tokenizer proxy:** chunk sizes are counted with `cl100k_base`, not the embedding model's own tokenizer, so they are approximate (within a few percent). `truncate: END` is set as a safety net.
@@ -226,6 +227,7 @@ tests/                node:test unit tests
 - **No streaming:** the answer is returned in one response so exact token usage is available. The whole pipeline takes about 2–3 s, so this hardly matters for a demo.
 - **LLM model change:** I first targeted `llama-3.3-70b-versatile`, but it is no longer available on Groq, so the app uses `openai/gpt-oss-120b` with `reasoning_effort: low`. Its hidden reasoning tokens count toward the prompt/completion token numbers. The model is an env var (`LLM_MODEL`).
 - **Small eval set:** 6 questions on one document is a smoke test, not a benchmark.
+- **Bug found by testing on a real document:** my first chunker split sentences on every `.`, which turned `₹0.045` into `₹0. 045`, and it flattened markdown tables into one line. The sample eval document is plain prose, so the gold set passed anyway. A real, table-heavy pricing report exposed both bugs. Both are now fixed and covered by unit tests (`tests/chunker.test.ts`). The lesson is that the gold set needs a table- and number-heavy document, which is the first thing I'd add.
 
 **What I'd do next**
 - Hybrid search (BM25/sparse + dense) for keyword-heavy queries like IDs and model numbers.

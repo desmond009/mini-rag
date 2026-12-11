@@ -15,48 +15,119 @@ export interface Chunk {
 interface Unit {
   text: string;
   tokens: number;
+  sep: string; // what joins this unit to the previous one: " " (same paragraph), "\n" (next line), "\n\n" (new block)
 }
 
 const HEADING = /^(#{1,6})\s+(.+?)\s*#*\s*$/;
+const TABLE_ROW = /^\s*\|.*\|\s*$/;
+const TABLE_DIVIDER = /^\s*\|?\s*:?-{2,}/;
+const LIST_ITEM = /^\s*(?:[-*+]|\d+[.)])\s+/;
+// End of sentence = . ! or ? (plus closing quotes/brackets) followed by whitespace.
+// Requiring whitespace keeps decimals ("₹0.045", "Gemini 3.5") and versions intact.
+const SENTENCE_END = /(?<=[.!?]["')\]*_]*)\s+/;
 
-/** Split a document into sections using markdown headings (or nothing if there are none). */
+/**
+ * Split a document into sections using markdown headings. The section label is the
+ * heading path ("3. Cost Card › Exact Cost per Message"), so a parent heading is kept
+ * even when a sub-heading follows it immediately.
+ */
 export function splitSections(text: string): { section: string; body: string }[] {
   const lines = text.replace(/\r\n?/g, "\n").split("\n");
   const sections: { section: string; body: string }[] = [];
-  let current = { section: "Introduction", lines: [] as string[] };
+  const stack: { level: number; title: string }[] = [];
+  let label = "Introduction";
+  let body: string[] = [];
+  let inFence = false;
+  const push = () => {
+    if (body.join("").trim()) sections.push({ section: label, body: body.join("\n") });
+    body = [];
+  };
   for (const line of lines) {
-    const m = line.match(HEADING);
-    if (m) {
-      if (current.lines.join("").trim()) sections.push({ section: current.section, body: current.lines.join("\n") });
-      current = { section: m[2].trim(), lines: [] };
-    } else {
-      current.lines.push(line);
+    if (/^\s*```/.test(line)) inFence = !inFence;
+    const m = inFence ? null : line.match(HEADING);
+    if (!m) {
+      body.push(line);
+      continue;
     }
+    push();
+    const level = m[1].length;
+    while (stack.length && stack[stack.length - 1].level >= level) stack.pop();
+    stack.push({ level, title: m[2].replace(/[*_`]/g, "").trim() });
+    // the H1 is usually the document title, so leave it out of the path once there are deeper headings
+    const path = stack.length > 1 && stack[0].level === 1 ? stack.slice(1) : stack;
+    label = path.map((h) => h.title).join(" › ");
   }
-  if (current.lines.join("").trim()) sections.push({ section: current.section, body: current.lines.join("\n") });
+  push();
   return sections;
 }
 
-/** Break text into sentence-sized units; anything still too long is hard-split on tokens. */
+/**
+ * Break a section body into units that are never split further:
+ * - prose paragraphs → sentences
+ * - list items → one unit per item (line breaks kept)
+ * - tables → groups of rows, each group repeating the header row so it stays readable on its own
+ * Anything longer than `maxTokens` is hard-split on token boundaries.
+ */
 function toUnits(body: string, maxTokens: number): Unit[] {
   const enc = tokenizer();
-  const paragraphs = body.split(/\n\s*\n/).map((p) => p.replace(/\s+/g, " ").trim()).filter(Boolean);
   const units: Unit[] = [];
-  for (const p of paragraphs) {
-    const sentences = p.match(/[^.!?]+(?:[.!?]+["')\]]*|$)\s*/g) ?? [p];
-    for (const raw of sentences) {
-      const s = raw.trim();
-      if (!s) continue;
-      const ids = enc.encode(s);
-      if (ids.length <= maxTokens) {
-        units.push({ text: s, tokens: ids.length });
+  const add = (text: string, sep: string) => {
+    const t = text.trim();
+    if (!t) return;
+    const ids = enc.encode(t);
+    if (ids.length <= maxTokens) {
+      units.push({ text: t, tokens: ids.length, sep });
+      return;
+    }
+    for (let i = 0; i < ids.length; i += maxTokens) {
+      const slice = ids.slice(i, i + maxTokens);
+      units.push({ text: enc.decode(slice), tokens: slice.length, sep: i === 0 ? sep : " " });
+    }
+  };
+
+  for (const block of body.split(/\n\s*\n/)) {
+    const lines = block.split("\n").filter((l) => l.trim());
+    if (!lines.length) continue;
+
+    if (lines.length >= 2 && TABLE_ROW.test(lines[0]) && TABLE_DIVIDER.test(lines[1])) {
+      const header = `${lines[0].trim()}\n${lines[1].trim()}`;
+      const headerTokens = enc.encode(header).length;
+      let group: string[] = [];
+      let groupTokens = headerTokens;
+      const flushRows = () => {
+        if (group.length) add(`${header}\n${group.join("\n")}`, "\n\n");
+        group = [];
+        groupTokens = headerTokens;
+      };
+      for (const row of lines.slice(2)) {
+        const rt = enc.encode(row).length;
+        if (group.length && groupTokens + rt > maxTokens) flushRows();
+        group.push(row.trim());
+        groupTokens += rt;
+      }
+      flushRows();
+      continue;
+    }
+
+    let sep = "\n\n";
+    let prose: string[] = [];
+    const flushProse = () => {
+      if (!prose.length) return;
+      const para = prose.join(" ").replace(/\s+/g, " ");
+      para.split(SENTENCE_END).forEach((sentence, i) => add(sentence, i === 0 ? sep : " "));
+      prose = [];
+      sep = "\n";
+    };
+    for (const line of lines) {
+      if (LIST_ITEM.test(line) || TABLE_ROW.test(line)) {
+        flushProse();
+        add(line, sep);
+        sep = "\n";
       } else {
-        for (let i = 0; i < ids.length; i += maxTokens) {
-          const slice = ids.slice(i, i + maxTokens);
-          units.push({ text: enc.decode(slice), tokens: slice.length });
-        }
+        prose.push(line.trim());
       }
     }
+    flushProse();
   }
   return units;
 }
@@ -64,7 +135,8 @@ function toUnits(body: string, maxTokens: number): Unit[] {
 /**
  * Section-aware, sentence-packing chunker.
  * - Never crosses a heading boundary, so every chunk has one `section` label.
- * - Packs whole sentences until `chunkTokens` is reached.
+ * - Packs whole units (sentences, list items, table-row groups) until `chunkTokens` is reached.
+ * - Keeps line breaks, so lists and tables stay readable for the LLM and in the UI.
  * - The next chunk starts with the trailing sentences of the previous one
  *   (at least `overlapTokens`), so facts that straddle a boundary are kept intact.
  */
@@ -82,7 +154,7 @@ export function chunkText(text: string, opts: ChunkOptions): Chunk[] {
     const flush = () => {
       if (!fresh) return;
       chunks.push({
-        text: window.map((u) => u.text).join(" "),
+        text: window.map((u, i) => (i === 0 ? u.text : u.sep + u.text)).join(""),
         section,
         position: chunks.length,
         tokens: windowTokens,

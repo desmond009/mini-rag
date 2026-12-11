@@ -20,6 +20,7 @@ interface QueryResult {
   answer: string;
   noAnswer: boolean;
   reason: string | null;
+  model?: string;
   retrieved: number;
   sources: Source[];
   timings: Record<string, number>;
@@ -344,6 +345,7 @@ function Metrics({ result, clientMs }: { result: QueryResult; clientMs: number }
       <div className="col-span-full font-mono text-muted">
         {stages.map((k) => `${k} ${fmtMs(t[k])}`).join(" · ")} · retrieved {result.retrieved} · query embed {u.embedTokens} tok ·
         rerank units {u.rerankUnits}
+        {result.model && ` · model ${result.model}`}
       </div>
     </div>
   );

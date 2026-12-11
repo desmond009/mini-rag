@@ -78,12 +78,12 @@ export interface Source {
 }
 
 /**
- * Some models emit look-alike characters: 【1】 or ［1］ instead of [1], and non-breaking
+ * Some models emit look-alike citations (【1】, ［1］, 【1†L1-L2】) instead of [1], and non-breaking
  * hyphens/spaces. Normalize them so citations parse and the text is searchable.
  */
 export function normalizeModelText(t: string): string {
   return t
-    .replace(/[【［]\s*(\d+)\s*[】］]/g, "[$1]")
+    .replace(/[【［]\s*(\d+)(?:†[^】］]*)?\s*[】］]/g, "[$1]") // 【1】, ［1］, and gpt-oss style 【1†L1-L2】
     .replace(/[\u2010\u2011\u2012]/g, "-")
     .replace(/[\u00a0\u202f\u2009]/g, " ")
     .trim();
@@ -91,7 +91,7 @@ export function normalizeModelText(t: string): string {
 
 const SYSTEM_PROMPT = `You answer questions using ONLY the numbered sources provided.
 Rules:
-- Every factual sentence must end with one or more inline citations using plain ASCII square brackets like [1] or [2][3] that point to the sources supporting it.
+- Every factual sentence must end with one or more inline citations using plain ASCII square brackets like [1] or [2][3] (never 【】 or line ranges) that point to the sources supporting it.
 - Do not use outside knowledge. Do not invent citations or numbers that are not in the sources.
 - If the sources do not contain the answer, reply with exactly: NO_ANSWER
 - If the sources only partly answer the question, answer what you can and say clearly what is missing.
@@ -174,5 +174,5 @@ export async function answer(namespace: string, question: string) {
 
   const timings = sw.done();
   log.info("query", { namespace, retrieved: matches.length, reranked: sources.length, noAnswer, timings, usage: base.usage });
-  return { ...base, answer: text, noAnswer, reason: noAnswer ? "llm_no_answer" : null, sources, timings };
+  return { ...base, model: llm.model, answer: text, noAnswer, reason: noAnswer ? "llm_no_answer" : null, sources, timings };
 }
