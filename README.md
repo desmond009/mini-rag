@@ -132,11 +132,15 @@ I chose 800 tokens, the low end of the suggested 800–1,200 range, because the 
 
 ## Frontend
 
-- Paste area, a **.txt / .md upload**, and a **"Load sample"** button (loads the eval document).
-- Query box with one-click sample questions.
-- Answer panel with clickable citation badges that scroll to and highlight the matching source card. Each source card shows title, section, chunk number, rerank score and cosine score.
-- **Timing:** browser round trip, server total, and a per-stage breakdown (`embed · retrieve · mmr · rerank · llm`).
-- **Tokens / cost:** query embed tokens, rerank units, LLM prompt/completion tokens, and an estimated USD cost based on list prices (see `config.pricing`). Ingest shows chunk count, embed tokens, time and cost.
+A dark "aurora" UI built with Next.js and Tailwind CSS. There's no UI or animation library; all motion is plain CSS and respects `prefers-reduced-motion`. Components live in `src/components/`.
+
+- **Add knowledge:** drag and drop a `.txt` / `.md` file, browse for one, paste text, or load the sample. A live character and approximate token count is shown, and <kbd>⌘ Enter</kbd> indexes. Indexed documents appear as cards with chunk count, tokens per chunk, time and cost.
+- **Ask:** a search bar with a gradient focus ring, one-click sample questions, and recent questions.
+- **Pipeline view:** the five stages (embed → search → MMR → rerank → generate) light up in order while a request runs. Because the API doesn't stream, this part is an estimate. When the response arrives, each stage shows its **real server-side duration**, plus a waterfall bar of where the time went.
+- **Answer:** words fade in one by one. A small, safe markdown subset is rendered (bold, inline code, lists, code blocks). **Citation badges** `[n]` show a hover preview of the source (section + snippet), and clicking one scrolls to and highlights the matching source card.
+- **Sources:** each card shows the section path as a breadcrumb, chunk number, a cited / not-cited badge, **score bars** for the rerank and cosine scores, and an expandable chunk text.
+- **Timing and cost tiles:** browser round trip, server total, LLM tokens in/out and estimated USD cost (list prices in `config.pricing`), plus query-embed tokens, rerank units, retrieved count and the model that answered.
+- Responsive down to 390 px wide. Verified to load with no console errors or warnings.
 
 ## Evaluation (gold set)
 
