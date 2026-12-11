@@ -4,7 +4,7 @@ A small, production-minded Retrieval-Augmented Generation app. You paste or uplo
 
 | | |
 |---|---|
-| **Live demo** | https://mini-rag-desmond009s-projects.vercel.app |
+| **Live demo** | https://mini-rag-gray.vercel.app |
 | **Repository** | https://github.com/desmond009/mini-rag |
 | **Resume** | RESUME_URL |
 
